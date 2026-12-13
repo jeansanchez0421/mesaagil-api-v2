@@ -16,7 +16,7 @@ env:
 jobs:
   calidad-y-pruebas:
     name: Analisis estatico, SCA y Pruebas (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         python-version: ["3.11", "3.12"]
@@ -49,7 +49,7 @@ jobs:
   e2e-navegador:
     name: Pruebas End-to-End con Playwright
     needs: calidad-y-pruebas
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
@@ -71,7 +71,7 @@ jobs:
   imagen-y-seguridad:
     name: Construccion Docker y Escaneo Trivy
     needs: [calidad-y-pruebas, e2e-navegador]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
@@ -97,7 +97,7 @@ jobs:
     name: Despliegue efimero y Prueba de Humo
     needs: imagen-y-seguridad
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Autenticar y descargar imagen inmutable
         run: |
