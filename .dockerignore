@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.coverage
+.venv/
+.git/
+.github/
+tests/
+e2e/
+*.sqlite3
+*.pyc
+.DS_Store

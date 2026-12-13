@@ -1,0 +1,117 @@
+name: CI-CD MesaAgil v2
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGEN: ghcr.io/${{ github.repository }}
+
+jobs:
+  calidad-y-pruebas:
+    name: Analisis estatico, SCA y Pruebas (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Instalar dependencias de desarrollo
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Analisis estatico (Ruff y Bandit)
+        run: |
+          ruff check app.py dominio.py tests e2e
+          bandit -r app.py dominio.py
+
+      - name: Auditoria de dependencias (pip-audit)
+        run: pip-audit -r requirements.txt
+
+      - name: Pruebas unitarias y de API con cobertura (>= 85%)
+        run: python -m pytest -v tests --cov=app --cov=dominio --cov-report=term-missing --cov-fail-under=85
+
+  e2e-navegador:
+    name: Pruebas End-to-End con Playwright
+    needs: calidad-y-pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias y Chromium
+        run: |
+          pip install -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Ejecutar suite E2E
+        run: python -m pytest -v e2e
+
+  imagen-y-seguridad:
+    name: Construccion Docker y Escaneo Trivy
+    needs: [calidad-y-pruebas, e2e-navegador]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Construir imagen multietapa
+        run: docker build -t $IMAGEN:${{ github.sha }} .
+
+      - name: Escanear imagen con Trivy
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: ${{ env.IMAGEN }}:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Publicar imagen en GitHub Container Registry
+        if: github.event_name == 'push'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker push $IMAGEN:${{ github.sha }}
+
+  despliegue-y-humo:
+    name: Despliegue efimero y Prueba de Humo
+    needs: imagen-y-seguridad
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Autenticar y descargar imagen inmutable
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker pull $IMAGEN:${{ github.sha }}
+
+      - name: Desplegar contenedor en ambiente de prueba
+        run: docker run -d --name mesaagil-prod -p 8000:8000 $IMAGEN:${{ github.sha }}
+
+      - name: Ejecutar prueba de humo (HTTP 200)
+        run: |
+          for intento in 1 2 3 4 5; do
+            curl -fsS http://localhost:8000/solicitudes && exit 0
+            sleep 3
+          done
+          docker logs mesaagil-prod
+          exit 1
