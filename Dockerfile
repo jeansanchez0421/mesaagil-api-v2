@@ -10,6 +10,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     MESAAGIL_DB=/data/mesaagil.sqlite3
 
+RUN apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
+    rm -rf /var/lib/apt/lists/* && \
+    python -m pip install --no-cache-dir --upgrade pip setuptools wheel
+
 COPY --from=builder /install /usr/local
 COPY app.py dominio.py schema.sql ./
 COPY static ./static
