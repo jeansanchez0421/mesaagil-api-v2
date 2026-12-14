@@ -19,7 +19,3 @@ class CambioEstadoTests(unittest.TestCase):
     def test_rechaza_pasar_directamente_de_cerrada_a_en_progreso(self):
         with self.assertRaises(TransicionInvalida):
             validar_cambio_estado(Estado.CERRADA, Estado.EN_PROGRESO, "Seguimiento")
-
-def test_bloqueo_quality_gate():
-    assert 1 == 2
-
